@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="theme-color" content="#050407" />
+<title>心海流光</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; width:100%; height:100%; overflow:hidden; background:#050407; }
+  body { font-family: Georgia, "Noto Serif SC", "Songti SC", serif; color:#f4dce7; }
+  canvas { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  .veil { position:fixed; inset:0; pointer-events:none; background:radial-gradient(ellipse at center, transparent 20%, rgba(0,0,0,.42) 100%); }
+  .center { position:fixed; inset:0; display:grid; place-items:center; pointer-events:none; text-align:center; padding:24px; }
+  .message { opacity:0; transform:translateY(12px) scale(.98); transition:opacity 2.2s ease, transform 2.2s ease; text-shadow:0 0 22px rgba(246,190,215,.48), 0 0 55px rgba(221,151,187,.2); letter-spacing:.16em; font-size:clamp(25px,5vw,48px); font-weight:400; }
+  .message.show { opacity:1; transform:translateY(0) scale(1); }
+  .sub { display:block; margin-top:18px; font-size:clamp(11px,2vw,14px); letter-spacing:.38em; color:rgba(246,218,231,.64); }
+  .controls { position:fixed; left:50%; bottom:max(24px, env(safe-area-inset-bottom)); transform:translateX(-50%); display:flex; align-items:center; gap:12px; }
+  button { border:1px solid rgba(244,196,218,.35); background:rgba(18,12,19,.72); color:#f4dce7; border-radius:999px; padding:11px 19px; font-size:13px; letter-spacing:.12em; backdrop-filter:blur(12px); cursor:pointer; box-shadow:0 0 25px rgba(218,154,185,.08); }
+  button:active { transform:scale(.97); }
+  .hint { position:fixed; top:24px; left:0; right:0; text-align:center; color:rgba(244,220,232,.42); font-size:10px; letter-spacing:.42em; pointer-events:none; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas><div class="veil"></div>
+<div class="hint">HEART OF LIGHT · 心海流光</div>
+<div class="center"><div id="message" class="message">我爱你<span class="sub">♡</span></div></div>
+<div class="controls">
+  <button id="start">开始 · PLAY</button>
+  <button id="sound" class="hidden">暂停音乐</button>
+</div>
+<audio id="music" src="background_music.mp3" preload="auto" loop></audio>
+<script>
+(() => {
+  const canvas = document.getElementById('scene');
+  const ctx = canvas.getContext('2d');
+  const music = document.getElementById('music');
+  const startBtn = document.getElementById('start');
+  const soundBtn = document.getElementById('sound');
+  const message = document.getElementById('message');
+  let w=0,h=0,dpr=1, particles=[], stars=[], running=false, startedAt=0, raf=0;
+  const rand=(a,b)=>a+Math.random()*(b-a);
+  function resize(){
+    dpr=Math.min(window.devicePixelRatio||1,2); w=innerWidth; h=innerHeight;
+    canvas.width=Math.floor(w*dpr); canvas.height=Math.floor(h*dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    stars=Array.from({length:Math.floor(Math.min(180,w*h/6500))},()=>({x:rand(0,w),y:rand(0,h),r:rand(.3,1.3),p:rand(0,Math.PI*2),s:rand(.3,1.2)}));
+  }
+  function heart(t){
+    const x=16*Math.pow(Math.sin(t),3);
+    const y=-(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t));
+    return {x,y};
+  }
+  function makeParticles(){
+    const count=Math.min(1250,Math.max(520,Math.floor(w*h/850)));
+    particles=Array.from({length:count},(_,i)=>{
+      const t=rand(0,Math.PI*2), p=heart(t), scale=Math.min(w,h)*.018;
+      const spread=rand(.90,1.10);
+      return {t, off:rand(-1.9,1.9), drift:rand(.00025,.00115)*(Math.random()<.5?-1:1), pulse:rand(0,6.28), size:rand(.45,1.65), alpha:rand(.22,.88), z:rand(.6,1.25), x:p.x*scale*spread, y:p.y*scale*spread};
+    });
+  }
+  function draw(now){
+    ctx.clearRect(0,0,w,h);
+    const elapsed=(now-startedAt)/1000;
+    const pulse=1+Math.sin(now*.00135)*.018;
+    const scale=Math.min(w,h)*.018*pulse;
+    const cx=w/2, cy=h/2-5;
+    // drifting stardust
+    for(const s of stars){
+      const a=.12+.34*(.5+.5*Math.sin(now*.0007*s.s+s.p));
+      ctx.beginPath(); ctx.fillStyle=`rgba(255,224,238,${a})`; ctx.arc(s.x,s.y,s.r,0,Math.PI*2); ctx.fill();
+    }
+    // soft moving heart streams
+    ctx.save(); ctx.globalCompositeOperation='lighter';
+    for(let i=0;i<particles.length;i++){
+      const p=particles[i]; p.t+=p.drift;
+      const q=heart(p.t);
+      const wave=Math.sin(now*.0008+p.pulse)*p.off;
+      const x=cx+(q.x+wave*.13)*scale*p.z;
+      const y=cy+(q.y+Math.cos(now*.00065+p.pulse)*p.off*.12)*scale*p.z;
+      const twinkle=.45+.55*(.5+.5*Math.sin(now*.002+p.pulse));
+      const a=p.alpha*twinkle;
+      const r=p.size*(.7+.3*Math.sin(now*.001+p.pulse));
+      ctx.beginPath(); ctx.fillStyle=`rgba(249,196,220,${a*.22})`; ctx.arc(x,y,r*4.5,0,Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.fillStyle=`rgba(255,225,238,${a})`; ctx.arc(x,y,r,0,Math.PI*2); ctx.fill();
+    }
+    // fine orbiting light ribbons
+    for(let k=0;k<3;k++){
+      const phase=now*.00022+k*2.1;
+      ctx.beginPath();
+      for(let j=0;j<=180;j++){
+        const t=j/180*Math.PI*2;
+        const p=heart(t+phase*.08);
+        const wobble=1+Math.sin(t*5+phase)*.012;
+        const x=cx+p.x*scale*1.035*wobble;
+        const y=cy+p.y*scale*1.035*wobble;
+        if(j===0)ctx.moveTo(x,y); else ctx.lineTo(x,y);
+      }
+      ctx.strokeStyle=`rgba(238,174,205,${.055+k*.018})`; ctx.lineWidth=1.1+k*.45; ctx.shadowBlur=18; ctx.shadowColor='#eeb1ce'; ctx.stroke();
+    }
+    ctx.restore();
+    // a few flowing sparks around the heart
+    for(let i=0;i<24;i++){
+      const a=now*.00018+i* Math.PI*2/24;
+      const rx=Math.min(w,h)*(.17+.018*Math.sin(a*3));
+      const x=cx+Math.cos(a)*rx*1.05, y=cy+Math.sin(a)*rx*.72;
+      ctx.beginPath(); ctx.fillStyle=`rgba(255,222,238,${.16+.25*(.5+.5*Math.sin(now*.002+i))})`; ctx.arc(x,y,1.1,0,Math.PI*2); ctx.fill();
+    }
+    if(running && elapsed>8 && !message.classList.contains('show')) message.classList.add('show');
+    raf=requestAnimationFrame(draw);
+  }
+  function start(){
+    if(running)return; running=true; startedAt=performance.now();
+    startBtn.classList.add('hidden'); soundBtn.classList.remove('hidden');
+    music.volume=.72; music.play().catch(()=>{});
+    raf=requestAnimationFrame(draw);
+  }
+  startBtn.addEventListener('click',start);
+  soundBtn.addEventListener('click',()=>{
+    if(music.paused){music.play();soundBtn.textContent='暂停音乐';}
+    else {music.pause();soundBtn.textContent='继续音乐';}
+  });
+  window.addEventListener('resize',()=>{resize();makeParticles();});
+  resize(); makeParticles();
+  // Ambient animation is visible before the music starts.
+  startedAt=performance.now(); raf=requestAnimationFrame((now)=>{running=false; draw(now);});
+})();
+</script>
+</body>
+</html>
